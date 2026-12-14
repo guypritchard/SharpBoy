@@ -19,6 +19,7 @@ namespace GB.Emulator.Core
         private readonly Apu apu;
         private readonly Timer timer;
         private readonly Lcd lcd;
+        private bool hasInspectableVideoMemory;
         private CartridgeMapper cartridgeMapper;
         private IMemoryAccessRecorder accessRecorder = new RecordingMemoryAccessRecorder();
 
@@ -234,10 +235,14 @@ namespace GB.Emulator.Core
         private void RebuildDeviceMap()
         {
             Array.Clear(this.deviceByAddress);
+            this.hasInspectableVideoMemory = false;
             // Earlier devices take priority when ranges overlap (ROM is inserted first).
             for (int i = this.devices.Count - 1; i >= 0; i--)
             {
                 IMemoryRange device = this.devices[i];
+                if (device is IInspectableMemoryRange &&
+                    (device.Start <= 0x9FFF && device.End >= 0x8000 || device.Start <= 0xFE9F && device.End >= 0xFE00))
+                    this.hasInspectableVideoMemory = true;
                 for (int address = device.Start; address <= device.End; address++)
                 {
                     this.deviceByAddress[address] = device;
@@ -289,8 +294,18 @@ namespace GB.Emulator.Core
 
         public byte[] Snapshot()
         {
-            var copy = new byte[this.memory.Length];
-            Array.Copy(this.memory, copy, copy.Length);
+            var copy = GC.AllocateUninitializedArray<byte>(this.memory.Length);
+            this.CopySnapshotTo(copy);
+            return copy;
+        }
+
+        /// <summary>Copy the mapped inspection snapshot into caller-owned memory. Tail bytes are untouched.
+        /// Serialize with machine execution; the buffer belongs to the caller after this method returns.</summary>
+        public void CopySnapshotTo(Span<byte> copy)
+        {
+            if (copy.Length < this.memory.Length)
+                throw new ArgumentException("A full 65536-byte destination is required.", nameof(copy));
+            this.memory.AsSpan().CopyTo(copy);
             this.CopyDeviceRegisters(this.joypad, copy);
             this.CopyDeviceRegisters(this.serial, copy);
             this.CopyDeviceRegisters(this.apu, copy);
@@ -300,14 +315,33 @@ namespace GB.Emulator.Core
                     copy[address] = this.lcd.Read8(address);
             this.CopyDeviceRegisters(this.cartridgeMapper?.Rom, copy);
             this.CopyDeviceRegisters(this.cartridgeMapper?.Ram, copy);
-            foreach (IInspectableMemoryRange peripheral in this.devices.OfType<IInspectableMemoryRange>())
-                for (int address = peripheral.Start; address <= peripheral.End; address++)
-                    if (ReferenceEquals(this.deviceByAddress[address], peripheral))
-                        copy[address] = peripheral.Peek((ushort)address);
-            return copy;
+            foreach (var device in this.devices)
+                if (device is IInspectableMemoryRange peripheral)
+                    for (int address = peripheral.Start; address <= peripheral.End; address++)
+                        if (ReferenceEquals(this.deviceByAddress[address], peripheral))
+                            copy[address] = peripheral.Peek((ushort)address);
         }
 
-        private void CopyDeviceRegisters(IMemoryRange device, byte[] snapshot)
+        // The normal video ranges mirror bus writes. Custom inspectable devices can
+        // override those addresses, so retain Peek semantics when an overlay exists.
+        internal void CopyVideoMemoryTo(Span<byte> destination)
+        {
+            if (destination.Length < VideoState.DataLength)
+                throw new ArgumentException("The video destination is too small.", nameof(destination));
+            if (this.hasInspectableVideoMemory)
+            {
+                for (int i = 0; i < 0x2000; i++) destination[i] = this.Peek((ushort)(0x8000 + i));
+                for (int i = 0; i < 0xA0; i++) destination[0x2000 + i] = this.Peek((ushort)(0xFE00 + i));
+            }
+            else
+            {
+                this.memory.AsSpan(0x8000, 0x2000).CopyTo(destination);
+                this.memory.AsSpan(0xFE00, 0xA0).CopyTo(destination.Slice(0x2000));
+            }
+            for (int i = 0; i < 0x0C; i++) destination[0x20A0 + i] = this.Peek((ushort)(0xFF40 + i));
+        }
+
+        private void CopyDeviceRegisters(IMemoryRange device, Span<byte> snapshot)
         {
             if (device == null)
             {

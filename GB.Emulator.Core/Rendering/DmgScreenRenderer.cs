@@ -19,6 +19,11 @@ namespace GB.Emulator.Core.Rendering
         public static void RenderScreen(VideoState memory, Span<byte> shades)
         {
             ArgumentNullException.ThrowIfNull(memory);
+            RenderScreen(memory.AsView(), shades);
+        }
+
+        internal static void RenderScreen(VideoMemoryView memory, Span<byte> shades)
+        {
             Validate(shades, Width * Height);
             byte lcdc = memory[0xFF40];
             if ((lcdc & 0x80) == 0)
@@ -115,6 +120,11 @@ namespace GB.Emulator.Core.Rendering
         public static void RenderTileAtlas(VideoState memory, Span<byte> shades)
         {
             ArgumentNullException.ThrowIfNull(memory);
+            RenderTileAtlas(memory.AsView(), shades);
+        }
+
+        private static void RenderTileAtlas(VideoMemoryView memory, Span<byte> shades)
+        {
             Validate(shades, TileAtlasWidth * TileAtlasHeight);
             for (int tile = 0; tile < TileColumns * TileRows; tile++)
             {
@@ -132,7 +142,7 @@ namespace GB.Emulator.Core.Rendering
             }
         }
 
-        private static int ReadTileColor(VideoState memory, int tileAddress, int x, int y)
+        private static int ReadTileColor(VideoMemoryView memory, int tileAddress, int x, int y)
         {
             int rowAddress = tileAddress + y * 2;
             int bit = 7 - x;

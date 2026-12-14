@@ -1,5 +1,4 @@
 using GB.Emulator.Core;
-using GB.Emulator.Core.Rendering;
 
 namespace GB.Emulator.Hosting;
 
@@ -19,10 +18,10 @@ public interface IVideoOutput
 public sealed class VideoFrame
 {
     private readonly byte[] pixels;
-    internal VideoFrame(VideoState video, long number, long cycles, bool startup)
+    internal VideoFrame(Gameboy machine, long number, long cycles, bool startup)
     {
         this.pixels = new byte[Video.Width * Video.Height];
-        DmgScreenRenderer.RenderScreen(video, this.pixels);
+        machine.RenderScreen(this.pixels);
         this.Number = number; this.Cycles = cycles; this.IsStartup = startup;
     }
     private VideoFrame(byte[] pixels, long number, long cycles, bool startup)

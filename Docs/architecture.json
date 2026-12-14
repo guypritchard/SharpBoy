@@ -1,11 +1,11 @@
 {
   "version": 1,
   "title": "SharpBoy | logical architecture",
-  "source": "Working tree on 402ee65b83a9db36ac3b731a871fe3d11f5586e5; pre-documentation manifest 78bae11f8f1b73b88c5df2e2711767b7fbaf54a82ac5b079b4e70fe45a536ebd",
+  "source": "Working tree on 0f55d26264c3280491b1ec97feeeace406cfb374; pre-documentation manifest 7ec8f6e4e3d4b90c26e40a602688f09b55615f4c539029c081c5136c31579a69",
   "notes": [
     "Responsibility overview: representative source files, not an exhaustive class or call graph. Unchanged device routing is summarized.",
     "Consumer -> provider arrows distinguish project references, source inclusion, composition, runtime calls and snapshot consumption.",
-    "Each machine owns its CPU registers, flags and memory references; experiment workers retain processes as a host policy. Rendering reconstructs snapshots, not a cycle-accurate pixel pipeline.",
+    "Each machine owns its CPU registers, flags and memory references; experiment workers retain processes as a host policy. Rendering reconstructs captured video state and is not a cycle-accurate pixel pipeline.",
     "Standard MBC1 only; MBC1M wiring, persistent battery saves and MBC3 RTC remain outside this implementation.",
     "Mapper selection, mapped windows and cartridge snapshots use the shared CartridgeMapper / CartridgeMapperState contracts; MBC1 and MBC3 own their banking rules. Debugger inspection reads mapper capabilities and live bank state.",
     "Emulator overview updated for the Windows player and Win32 audio extraction; the SDK/compiler firmware path is now included as a focused build-time boundary. Windows playback and read-only inspection share one UI thread; inspector refresh is capped at 4 Hz.",
@@ -28,7 +28,8 @@
     "Life shutdown cancels worker groups cooperatively before closing collectors, observes every worker, and publishes stopped snapshots after cancellation.",
     "Life host JSON places bounded groups locally or over OpenSSH; reverse forwards keep both cartridge endpoints loopback-only. Cells use forwarded TCP channels; detached frames/inspection/control use the exec channel. Worker-side samples identify host/PID. Explicit drained events precede collector closure and SSH exit.",
     "Remote deployment and SSH key/known-host provisioning are operator responsibilities. Real SSH exec, encrypted forwarding, native equivalence and transport-loss cleanup are tested on loopback; a physical Windows/Linux-NAS 8+8-node visual run passed eight generations with a matching local checksum and clean worker exit.",
-    "Optional password-environment authentication uses the GB.Experiments apphost as a noninteractive SSH_ASKPASS callback. Credentials stay outside JSON, command arguments and guest machines. Strict host-key checking remains default; deployment-specific opt-out is explicit. SSH config may reach a container through a gateway."
+    "Optional password-environment authentication uses the GB.Experiments apphost as a noninteractive SSH_ASKPASS callback. Credentials stay outside JSON, command arguments and guest machines. Strict host-key checking remains default; deployment-specific opt-out is explicit. SSH config may reach a container through a gateway.",
+    "Host frame publication and inspection use direct synchronous rendering into owned VideoFrame pixels. The debugger retains its immutable VideoState path. Benchmarks and tests are outside the production map."
   ],
   "nodes": [
     {
@@ -132,8 +133,8 @@
         "GB.Experiments/NetworkCartridge/DhcpCartridgeRom.cs: embedded SDK firmware loading"
       ],
       "confidence": "high",
-      "row": 0,
-      "col": 2
+      "row": 1,
+      "col": 4
     },
     {
       "id": "audio",
@@ -153,27 +154,29 @@
         "GB.Emulator.Core.Win32/WindowsAudioOutput.cs: standalone bounded waveOut adapter implementing IAudioOutput"
       ],
       "confidence": "high",
-      "row": 1,
+      "row": 2,
       "col": 0
     },
     {
       "id": "renderer",
-      "label": "Snapshot pixel renderer",
+      "label": "DMG pixel renderer",
       "group": "Rendering",
-      "role": "Converts immutable video state into shade pixels",
+      "role": "Converts captured or borrowed video memory into shade pixels",
       "boundary": "Platform-independent core library",
       "contracts": [
-        "VideoState to screen / tile atlas"
+        "VideoState to screen / tile atlas",
+        "Internal screen render accepts a synchronous borrowed video-memory view"
       ],
       "files": [
         "GB.Emulator.Core/Rendering/DmgScreenRenderer.cs"
       ],
       "evidence": [
-        "GB.Emulator.Core/Rendering/DmgScreenRenderer.cs: Snapshot pixel renderer"
+        "GB.Emulator.Core/Rendering/DmgScreenRenderer.cs: Snapshot pixel renderer",
+        "GB.Emulator.Core/Rendering/DmgScreenRenderer.cs: RenderScreen(VideoMemoryView, Span<byte>)"
       ],
       "confidence": "high",
-      "row": 1,
-      "col": 1
+      "row": 3,
+      "col": 2
     },
     {
       "id": "gameboy",
@@ -185,7 +188,8 @@
         "Load / RunStep / Step / CaptureState / RestoreState",
         "Video and sound snapshots",
         "CartridgeMapperState snapshot payload",
-        "Bounded RunForCycles with instruction overshoot"
+        "Bounded RunForCycles with instruction overshoot",
+        "Synchronous RenderScreen writes caller-owned LCD shades on the machine execution context"
       ],
       "files": [
         "GB.Emulator.Core/Gameboy.cs",
@@ -196,11 +200,12 @@
         "GB.Emulator.Core/Gameboy.cs: Gameboy coordinator",
         "GB.Emulator.Core/GameboyState.cs: Gameboy coordinator",
         "GB.Emulator.Core/RomDisassembler.cs: Gameboy coordinator",
-        "GB.Emulator.Core/GameboyState.cs: CartridgeState (CartridgeMapperState)"
+        "GB.Emulator.Core/GameboyState.cs: CartridgeState (CartridgeMapperState)",
+        "GB.Emulator.Core/Gameboy.cs: RenderScreen(Span<byte>) copies video memory to stack storage and invokes the core renderer"
       ],
       "confidence": "high",
-      "row": 1,
-      "col": 2
+      "row": 2,
+      "col": 1
     },
     {
       "id": "apu",
@@ -223,7 +228,7 @@
         "GB.Emulator.Core/SoundState.cs: APU / PCM synthesis"
       ],
       "confidence": "high",
-      "row": 2,
+      "row": 3,
       "col": 0
     },
     {
@@ -248,11 +253,12 @@
         "GB.Emulator.Core/VideoState.cs: Video / LCD state",
         "GB.Emulator.Core/InputOutput/Lcd.cs: Video / LCD state",
         "GB.Emulator.Core/BackgroundTileManager.cs: Video / LCD state",
-        "GB.Emulator.Core/SpriteTileManager.cs: Video / LCD state"
+        "GB.Emulator.Core/SpriteTileManager.cs: Video / LCD state",
+        "GB.Emulator.Core/VideoState.cs: contiguous owned snapshot and stack-only VideoMemoryView"
       ],
       "confidence": "high",
-      "row": 2,
-      "col": 1
+      "row": 4,
+      "col": 2
     },
     {
       "id": "cpu",
@@ -279,11 +285,13 @@
         "GB.Emulator.Core/CpuRegisters.cs: CPU execution",
         "GB.Emulator.Core/Cpu.OpcodeTable.cs: CPU execution",
         "GB.Emulator.Core/CpuStepResult.cs: CPU execution",
-        "GB.Emulator.Core/Cpu.cs: instance-owned Registers, Flags, Operations and memory"
+        "GB.Emulator.Core/Cpu.cs: instance-owned Registers, Flags, Operations and memory",
+        "GB.Emulator.Core/Cpu.OpcodeTable.cs: indexed opcode table",
+        "GB.Emulator.Core/Cpu.cs: prebuilt interrupt descriptors"
       ],
       "confidence": "high",
-      "row": 2,
-      "col": 2
+      "row": 3,
+      "col": 3
     },
     {
       "id": "serial",
@@ -306,7 +314,7 @@
         "GB.Emulator.Core/InputOutput/ISerialPeer.cs: Serial / link port"
       ],
       "confidence": "high",
-      "row": 3,
+      "row": 4,
       "col": 0
     },
     {
@@ -332,8 +340,8 @@
         "GB.Emulator.Core/InputOutput/IButtonInput.cs: Joypad / timer / IRQ"
       ],
       "confidence": "high",
-      "row": 3,
-      "col": 1
+      "row": 4,
+      "col": 3
     },
     {
       "id": "memory",
@@ -346,7 +354,8 @@
         "Silent / recording access observers",
         "Polymorphic mapper lifecycle and snapshots",
         "Active lower / upper ROM bank inspection",
-        "Opt-in device priority and non-destructive IInspectableMemoryRange inspection"
+        "Opt-in device priority and non-destructive IInspectableMemoryRange inspection",
+        "CopySnapshotTo writes mapped inspection state into a caller-owned 64 KiB destination"
       ],
       "files": [
         "GB.Emulator.Core/MemoryMap.cs",
@@ -361,74 +370,12 @@
         "GB.Emulator.Core/InputOutput/IMemoryRange.cs: Memory bus / observers",
         "GB.Emulator.Core/Ram.cs: Memory bus / observers",
         "GB.Emulator.Core/MemoryMap.cs: cartridgeMapper, CaptureCartridgeState, Snapshot, SelectedLowerRomBank",
-        "GB.Emulator.Core/MemoryMap.cs: AddDevice priority overload, Peek and Snapshot peripheral inspection"
+        "GB.Emulator.Core/MemoryMap.cs: AddDevice priority overload, Peek and Snapshot peripheral inspection",
+        "GB.Emulator.Core/MemoryMap.cs: CopySnapshotTo, CopyVideoMemoryTo and inspectable overlay handling"
       ],
       "confidence": "high",
       "row": 3,
-      "col": 2
-    },
-    {
-      "id": "tests",
-      "label": "Verification suite",
-      "group": "Tests",
-      "role": "Checks hardware, host contracts and front ends",
-      "boundary": "MSTest projects",
-      "contracts": [
-        "Hardware and front end regression tests",
-        "Windows player UI and pacing regression coverage",
-        "Independent machine state, host lifecycle, output and debugger contracts",
-        "Native text/reads and byte-identical SDK firmware rebuild",
-        "Transparent front/rear/edge captures and rotated button hit tests"
-      ],
-      "files": [
-        "GB.Emulator.Tests/GB.Emulator.Tests.csproj",
-        "GB.Emulator.Tests/HardwareBoundaryTests.cs",
-        "GB.Emulator.Tests/ConsoleVideoRendererTests.cs",
-        "GB.Emulator.Tests/SerialExperimentTests.cs",
-        "GB.Emulator.Tests/Mbc3Tests.cs",
-        "GB.Emulator.Tests/CartridgeSupportTests.cs",
-        "GB.Emulator.Tests/Mbc1Tests.cs",
-        "GB.Emulator.Windows.Tests/PlayerTests.cs",
-        "GB.Emulator.Windows.Tests/GB.Emulator.Windows.Tests.csproj",
-        "GB.Emulator.Hosting.Tests/EmulationHostTests.cs",
-        "GB.Emulator.Hosting.Tests/GB.Emulator.Hosting.Tests.csproj",
-        "GB.Emulator.Tests/NetworkCartridgeTests.cs",
-        "GB.Emulator.Tests/DhcpExperimentTests.cs",
-        "GB.Emulator.Tests/DhcpScreenAndEthernetTests.cs",
-        "GB.Experiments.Windows.Tests/DhcpWindowTests.cs",
-        "GB.Compiler.Tests/TextAndMemoryTests.cs",
-        "GB.Emulator.Windows.Tests/DesktopPlayerTests.cs",
-        "GB.Emulator.Tests/LocalNetworkStackTests.cs",
-        "GB.Emulator.Tests/FractalClusterTests.cs",
-        "GB.Experiments.Windows.Tests/FractalClusterWindowTests.cs",
-        "GB.Emulator.Tests/LifeClusterTests.cs",
-        "GB.Experiments.Windows.Tests/LifeClusterWindowTests.cs",
-        "GB.Experiments.Windows.Tests/GB.Experiments.Windows.Tests.csproj",
-        "GB.Experiments.Windows.Tests/ExperimentLauncherTests.cs",
-        "GB.Emulator.Tests/LifeHostTests.cs",
-        "Tools/LifeCluster/ssh_smoke.py"
-      ],
-      "evidence": [
-        "GB.Emulator.Tests/GB.Emulator.Tests.csproj: Verification suite",
-        "GB.Emulator.Tests/HardwareBoundaryTests.cs: Verification suite",
-        "GB.Emulator.Tests/ConsoleVideoRendererTests.cs: Verification suite",
-        "GB.Emulator.Tests/SerialExperimentTests.cs: Verification suite",
-        "GB.Emulator.Tests/Mbc3Tests.cs: ROM/RAM and snapshot integration tests",
-        "GB.Emulator.Tests/Mbc1Tests.cs: banking, CPU, DMA, snapshots and cartridge reload",
-        "GB.Emulator.Windows.Tests/PlayerTests.cs: pacing, scaling, lifecycle and live playback",
-        "GB.Emulator.Hosting.Tests/EmulationHostTests.cs: independent machines and host contract tests",
-        "GB.Emulator.Tests/NetworkCartridgeTests.cs: native ROM, partial TCP replies, cancellation and bus inspection",
-        "GB.Emulator.Tests/DhcpExperimentTests.cs: native lease acquisition, malformed replies, retry recovery and datagram semantics",
-        "GB.Emulator.Tests/DhcpScreenAndEthernetTests.cs: native text/pixels and framed DHCP exchange",
-        "GB.Experiments.Windows.Tests/DhcpWindowTests.cs: live window screenshots and close during acquisition",
-        "GB.Compiler.Tests/TextAndMemoryTests.cs: native execution, text validation and firmware reproducibility",
-        "GB.Emulator.Windows.Tests/PlayerTests.cs: RegularPlayerDoesNotReferenceTheExperimentAssembly",
-        "GB.Experiments.Windows.Tests/ExperimentLauncherTests.cs: independent launcher modes and UI",
-        "GB.Emulator.Tests/LifeHostTests.cs; Tools/LifeCluster/ssh_smoke.py: native equivalence, real SSH forwards, disconnect cleanup"
-      ],
-      "confidence": "high",
-      "row": 4,
-      "col": 0
+      "col": 1
     },
     {
       "id": "cartridge",
@@ -465,7 +412,7 @@
       ],
       "confidence": "high",
       "row": 4,
-      "col": 2
+      "col": 1
     },
     {
       "id": "windows",
@@ -494,7 +441,7 @@
       ],
       "confidence": "high",
       "row": 0,
-      "col": 3
+      "col": 2
     },
     {
       "id": "hosting",
@@ -522,11 +469,14 @@
         "GB.Emulator.Hosting/Presentation.cs: output contracts and immutable frames",
         "GB.Emulator.Hosting/EmulationDebugger.cs: stepping, breakpoints and bounded history",
         "GB.Emulator.Hosting/CartridgeSource.cs: ICartridgeSource / FileCartridgeSource",
-        "GB.Emulator.Hosting/EmulationInspection.cs: CaptureFrame; Presentation.cs: FromPixels"
+        "GB.Emulator.Hosting/EmulationInspection.cs: CaptureFrame; Presentation.cs: FromPixels",
+        "GB.Emulator.Hosting/EmulationHost.cs: PublishCurrentFrame reads LCDC and creates VideoFrame",
+        "GB.Emulator.Hosting/Presentation.cs: VideoFrame(Gameboy) owns and publishes its pixel buffer",
+        "GB.Emulator.Hosting/EmulationInspection.cs: CaptureFrame uses the same frame path"
       ],
       "confidence": "high",
       "row": 1,
-      "col": 3
+      "col": 1
     },
     {
       "id": "network-cartridge",
@@ -550,8 +500,8 @@
         "GB.Experiments/NetworkCartridge/NetworkCartridgeDevice.cs: versioned endpoint registers and datagram completion"
       ],
       "confidence": "high",
-      "row": 4,
-      "col": 1
+      "row": 3,
+      "col": 4
     },
     {
       "id": "network-backend",
@@ -586,7 +536,7 @@
       ],
       "confidence": "high",
       "row": 4,
-      "col": 3
+      "col": 4
     },
     {
       "id": "physical-network",
@@ -602,8 +552,8 @@
         "GB.Experiments/NetworkCartridge/NpcapEthernetLink.cs: pcap_open_live / pcap_next_ex / pcap_sendpacket"
       ],
       "confidence": "medium",
-      "row": 5,
-      "col": 3
+      "row": 4,
+      "col": 5
     },
     {
       "id": "rom-compiler",
@@ -631,7 +581,7 @@
       ],
       "confidence": "high",
       "row": 5,
-      "col": 0
+      "col": 2
     },
     {
       "id": "target-sdk",
@@ -664,7 +614,7 @@
       ],
       "confidence": "high",
       "row": 5,
-      "col": 1
+      "col": 3
     },
     {
       "id": "dhcp-guest",
@@ -690,7 +640,7 @@
       ],
       "confidence": "high",
       "row": 5,
-      "col": 2
+      "col": 4
     },
     {
       "id": "desktop-player",
@@ -713,7 +663,7 @@
         "GB.Emulator.Windows/Desktop/DesktopScene.cs: Present / model transform / hit testing"
       ],
       "confidence": "high",
-      "row": 2,
+      "row": 0,
       "col": 3
     },
     {
@@ -739,7 +689,7 @@
         "GB.Emulator.Windows/Desktop/Assets/ATTRIBUTION.md: original author and asset license"
       ],
       "confidence": "high",
-      "row": 3,
+      "row": 1,
       "col": 3
     },
     {
@@ -768,8 +718,8 @@
         "GB.Experiments/NetworkCartridge/LifeHostConfiguration.cs: Load / Validate"
       ],
       "confidence": "high",
-      "row": 6,
-      "col": 0
+      "row": 1,
+      "col": 5
     },
     {
       "id": "network-firmware",
@@ -804,8 +754,8 @@
         "Samples/NetworkLife/NetworkLife.cs: Start / DrawRow"
       ],
       "confidence": "high",
-      "row": 6,
-      "col": 1
+      "row": 5,
+      "col": 5
     },
     {
       "id": "local-receiver",
@@ -827,8 +777,8 @@
         "GB.Experiments/NetworkCartridge/LocalNetworkExperiment.cs: RunReceiverAsync"
       ],
       "confidence": "high",
-      "row": 6,
-      "col": 2
+      "row": 2,
+      "col": 3
     },
     {
       "id": "visual-cluster",
@@ -853,8 +803,8 @@
         "GB.Experiments.Windows/Labs/LifeClusterWindow.cs: RunAsync / Refresh"
       ],
       "confidence": "high",
-      "row": 6,
-      "col": 3
+      "row": 0,
+      "col": 5
     },
     {
       "id": "native-network-node",
@@ -876,8 +826,8 @@
         "GB.Experiments/NetworkCartridge/NativeNetworkNode.cs: RunAsync / Publish / WaitForPendingOperationAsync"
       ],
       "confidence": "high",
-      "row": 7,
-      "col": 0
+      "row": 2,
+      "col": 4
     },
     {
       "id": "life-processes",
@@ -900,8 +850,8 @@
         "GB.Experiments/NetworkCartridge/LifeWorkerGroup.cs: resources / drained events and SSH launch"
       ],
       "confidence": "high",
-      "row": 7,
-      "col": 3
+      "row": 2,
+      "col": 5
     },
     {
       "id": "experiments-windows",
@@ -911,8 +861,8 @@
       "boundary": "Separate Windows experiments executable",
       "contracts": [
         "Launcher / DHCP / Mandelbrot / Conway modes",
-        "Independent tests and deployment package",
-        "No dependency on the ROM player"
+        "No dependency on the ROM player",
+        "Separate deployment package"
       ],
       "files": [
         "GB.Experiments.Windows/Program.cs",
@@ -925,8 +875,8 @@
         "GB.Experiments.Windows/GB.Experiments.Windows.csproj: ProjectReference"
       ],
       "confidence": "high",
-      "row": 7,
-      "col": 1
+      "row": 0,
+      "col": 4
     },
     {
       "id": "winforms-lcd",
@@ -947,8 +897,8 @@
         "GB.Emulator.Presentation.WinForms/ScreenControl.cs: Present / GetViewport"
       ],
       "confidence": "high",
-      "row": 7,
-      "col": 2
+      "row": 1,
+      "col": 0
     },
     {
       "id": "ssh-transport",
@@ -970,8 +920,8 @@
         "GB.Experiments/Program.cs: GB_LIFE_ASKPASS callback; LifeHostConfiguration.CreateSshStart: SSH child environment"
       ],
       "confidence": "high",
-      "row": 8,
-      "col": 3
+      "row": 3,
+      "col": 5
     }
   ],
   "edges": [
@@ -1187,39 +1137,6 @@
       "confidence": "high"
     },
     {
-      "id": "tests-console",
-      "from": "tests",
-      "to": "console",
-      "kind": "project-reference",
-      "label": "references console for renderer and input tests",
-      "evidence": [
-        "GB.Emulator.Tests/GB.Emulator.Tests.csproj: ProjectReference"
-      ],
-      "confidence": "high"
-    },
-    {
-      "id": "tests-gameboy",
-      "from": "tests",
-      "to": "gameboy",
-      "kind": "runtime-call",
-      "label": "checks execution and hardware boundaries",
-      "evidence": [
-        "GB.Emulator.Tests/HardwareBoundaryTests.cs: Gameboy"
-      ],
-      "confidence": "high"
-    },
-    {
-      "id": "tests-experiments",
-      "from": "tests",
-      "to": "experiments",
-      "kind": "project-reference",
-      "label": "references serial HTTP experiment",
-      "evidence": [
-        "GB.Emulator.Tests/GB.Emulator.Tests.csproj: ProjectReference"
-      ],
-      "confidence": "high"
-    },
-    {
       "id": "gameboy-cartridge-state",
       "from": "gameboy",
       "to": "cartridge",
@@ -1254,17 +1171,6 @@
       "label": "references platform audio library",
       "evidence": [
         "GB.Emulator.Windows/GB.Emulator.Windows.csproj: ProjectReference"
-      ],
-      "confidence": "high"
-    },
-    {
-      "id": "tests-windows",
-      "from": "tests",
-      "to": "windows",
-      "kind": "project-reference",
-      "label": "exercises player lifecycle and playback",
-      "evidence": [
-        "GB.Emulator.Windows.Tests/GB.Emulator.Windows.Tests.csproj: ProjectReference"
       ],
       "confidence": "high"
     },
@@ -1309,17 +1215,6 @@
       "label": "coordinates one independent machine",
       "evidence": [
         "GB.Emulator.Hosting/EmulationHost.cs: Machine and Advance"
-      ],
-      "confidence": "high"
-    },
-    {
-      "id": "hosting-renderer",
-      "from": "hosting",
-      "to": "renderer",
-      "kind": "runtime-call",
-      "label": "captures and renders owned frames",
-      "evidence": [
-        "GB.Emulator.Hosting/Presentation.cs: VideoFrame"
       ],
       "confidence": "high"
     },
@@ -1379,17 +1274,6 @@
       "confidence": "high"
     },
     {
-      "id": "tests-hosting",
-      "from": "tests",
-      "to": "hosting",
-      "kind": "project-reference",
-      "label": "tests lifecycle and independent machines",
-      "evidence": [
-        "GB.Emulator.Hosting.Tests/GB.Emulator.Hosting.Tests.csproj: ProjectReference"
-      ],
-      "confidence": "high"
-    },
-    {
       "id": "experiments-network",
       "from": "experiments",
       "to": "network-cartridge",
@@ -1430,17 +1314,6 @@
       "label": "dispatches queued socket operations through injected backend",
       "evidence": [
         "GB.Experiments/NetworkCartridge/NetworkCartridgeDevice.cs: ExecuteAsync"
-      ],
-      "confidence": "high"
-    },
-    {
-      "id": "tests-network",
-      "from": "tests",
-      "to": "network-cartridge",
-      "kind": "runtime-call",
-      "label": "checks protocol, native ROM and real TCP echo",
-      "evidence": [
-        "GB.Emulator.Tests/NetworkCartridgeTests.cs"
       ],
       "confidence": "high"
     },
@@ -1522,17 +1395,6 @@
       "confidence": "high"
     },
     {
-      "id": "tests-compiler",
-      "from": "tests",
-      "to": "rom-compiler",
-      "kind": "test-invocation",
-      "label": "compiles and checks source / native semantics",
-      "evidence": [
-        "GB.Compiler.Tests/TextAndMemoryTests.cs: RomCompiler.CompileAsync"
-      ],
-      "confidence": "high"
-    },
-    {
       "id": "windows-desktop",
       "from": "windows",
       "to": "desktop-player",
@@ -1573,17 +1435,6 @@
       "label": "loads the packaged DMG and matches the loaded cartridge",
       "evidence": [
         "GB.Emulator.Windows/Desktop/DesktopScene.cs: DmgModel.Load and SetCartridge"
-      ],
-      "confidence": "high"
-    },
-    {
-      "id": "tests-desktop",
-      "from": "tests",
-      "to": "desktop-player",
-      "kind": "test-invocation",
-      "label": "checks real playback, alpha output, input and cleanup",
-      "evidence": [
-        "GB.Emulator.Windows.Tests/DesktopPlayerTests.cs"
       ],
       "confidence": "high"
     },
@@ -1676,17 +1527,6 @@
       "confidence": "high"
     },
     {
-      "id": "tests-cluster",
-      "from": "tests",
-      "to": "network-cluster",
-      "kind": "test-invocation",
-      "label": "checks real native computations and network lifecycle",
-      "evidence": [
-        "GB.Emulator.Tests/LocalNetworkStackTests.cs"
-      ],
-      "confidence": "high"
-    },
-    {
       "id": "visual-cluster-host",
       "from": "visual-cluster",
       "to": "network-cluster",
@@ -1695,17 +1535,6 @@
       "evidence": [
         "GB.Experiments.Windows/Labs/FractalClusterWindow.cs: FractalCluster.RunAsync",
         "GB.Experiments.Windows/Labs/LifeClusterWindow.cs: LifeCluster.RunAsync"
-      ],
-      "confidence": "high"
-    },
-    {
-      "id": "tests-visual-cluster",
-      "from": "tests",
-      "to": "visual-cluster",
-      "kind": "test-invocation",
-      "label": "checks cancellation, restart, native output and collected exports",
-      "evidence": [
-        "GB.Experiments.Windows.Tests/FractalClusterWindowTests.cs"
       ],
       "confidence": "high"
     },
@@ -1798,17 +1627,6 @@
       "confidence": "high"
     },
     {
-      "id": "tests-experiments-windows",
-      "from": "tests",
-      "to": "experiments-windows",
-      "kind": "project-reference",
-      "label": "exercises launcher, DHCP and lab lifecycle",
-      "evidence": [
-        "GB.Experiments.Windows.Tests/GB.Experiments.Windows.Tests.csproj: ProjectReference"
-      ],
-      "confidence": "high"
-    },
-    {
       "id": "life-ssh-transport",
       "from": "life-processes",
       "to": "ssh-transport",
@@ -1819,6 +1637,88 @@
         "GB.Experiments/NetworkCartridge/LifeHostConfiguration.cs: CreateSshStart"
       ],
       "confidence": "high"
+    },
+    {
+      "id": "host-machine-frame",
+      "from": "hosting",
+      "to": "gameboy",
+      "kind": "runtime-call",
+      "label": "renders directly into frame-owned pixels",
+      "evidence": [
+        "GB.Emulator.Hosting/Presentation.cs: VideoFrame(Gameboy) calls Gameboy.RenderScreen"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "machine-memory-video",
+      "from": "gameboy",
+      "to": "memory",
+      "kind": "runtime-call",
+      "label": "copies video bytes into stack storage",
+      "evidence": [
+        "GB.Emulator.Core/Gameboy.cs: RenderScreen calls MemoryMap.CopyVideoMemoryTo"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "machine-renderer",
+      "from": "gameboy",
+      "to": "renderer",
+      "kind": "runtime-call",
+      "label": "renders through a borrowed video view",
+      "evidence": [
+        "GB.Emulator.Core/Gameboy.cs: RenderScreen calls DmgScreenRenderer.RenderScreen"
+      ],
+      "confidence": "high"
     }
-  ]
+  ],
+  "layout": {
+    "layers": [
+      "User interfaces",
+      "Application services",
+      "Machine and worker runtime",
+      "Core implementation and worker transport",
+      "Devices and platform services",
+      "SDK, compiler and guest firmware"
+    ],
+    "overviewEdges": [
+      "console-hosting",
+      "debugger-hosting",
+      "windows-hosting",
+      "windows-desktop",
+      "windows-lcd",
+      "desktop-hosting",
+      "desktop-model",
+      "experiments-windows-runtime",
+      "experiments-windows-labs",
+      "visual-cluster-host",
+      "experiments-hosting",
+      "experiments-cluster",
+      "experiments-receiver",
+      "experiments-firmware",
+      "cluster-life-processes",
+      "cluster-native-node",
+      "life-process-native-node",
+      "life-ssh-transport",
+      "cluster-host",
+      "cluster-device",
+      "cluster-firmware",
+      "receiver-backends",
+      "hosting-audio",
+      "gameboy-apu",
+      "gameboy-cpu",
+      "renderer-video",
+      "cpu-serial",
+      "cpu-io",
+      "memory-cartridge",
+      "network-transport",
+      "network-physical",
+      "compiler-sdk",
+      "guest-compiler",
+      "firmware-sdk",
+      "host-machine-frame",
+      "machine-memory-video",
+      "machine-renderer"
+    ]
+  }
 }

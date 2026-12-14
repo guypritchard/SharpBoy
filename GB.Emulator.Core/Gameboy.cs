@@ -75,6 +75,17 @@ namespace GB.Emulator.Core
 
         public VideoState CaptureVideoState() => this.video.CaptureState(this.memory);
 
+        /// <summary>Render synchronously into caller-owned pixels without allocating a snapshot.
+        /// Call on the machine's execution context, never concurrently with stepping or writes.</summary>
+        public void RenderScreen(Span<byte> shades)
+        {
+            if (shades.Length < Video.Width * Video.Height)
+                throw new ArgumentException("A complete 160x144 shade buffer is required.", nameof(shades));
+            Span<byte> video = stackalloc byte[VideoState.DataLength];
+            this.memory.CopyVideoMemoryTo(video);
+            Rendering.DmgScreenRenderer.RenderScreen(new VideoMemoryView(video), shades);
+        }
+
         public Apu Sound => this.apu;
 
         public Timer Timer => this.timer;

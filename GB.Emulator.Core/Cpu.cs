@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using GB.Emulator.Core.InputOutput;
 
@@ -9,6 +8,14 @@ namespace GB.Emulator.Core
     {
         private static readonly Instruction HaltIdleInstruction = new(0, "HALT idle", (_, _) => { }, 0, false);
         private static readonly Instruction StopIdleInstruction = new(0, "STOP idle", (_, _) => { }, 0, false);
+        private static readonly Instruction[] InterruptInstructions =
+        [
+            new(0, "INT 0x40", static (_, _) => { }, 0, false),
+            new(0, "INT 0x48", static (_, _) => { }, 0, false),
+            new(0, "INT 0x50", static (_, _) => { }, 0, false),
+            new(0, "INT 0x58", static (_, _) => { }, 0, false),
+            new(0, "INT 0x60", static (_, _) => { }, 0, false)
+        ];
         private bool interruptMasterEnabled;
         private int enableInterruptsDelay;
         private bool halted;
@@ -16,7 +23,7 @@ namespace GB.Emulator.Core
         private bool haltBug;
         private long totalCycles;
 
-        private readonly Dictionary<byte, Instruction> instructions;
+        private readonly Instruction[] instructions;
         public CpuRegisters Registers { get; } = new();
         public CpuFlags Flags { get; }
         public CpuOperations Operations { get; }
@@ -94,7 +101,8 @@ namespace GB.Emulator.Core
 
         private bool TryGetInstruction(byte instruction, out Instruction result)
         {
-            return instructions.TryGetValue(instruction, out result);
+            result = this.instructions[instruction];
+            return result != null;
         }
 
         public readonly Video video;
@@ -196,7 +204,7 @@ namespace GB.Emulator.Core
             Registers.PC = vector;
             this.AdvanceHardware(20);
 
-            var interrupt = new Instruction(0, $"INT 0x{vector:X2}", (_, _) => { }, 0, false);
+            var interrupt = InterruptInstructions[interruptBit];
             execution = new InstructionExecution(interrupt, interruptedAddress, 0, 0);
             return true;
         }

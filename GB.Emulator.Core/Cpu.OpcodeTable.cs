@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 
 namespace GB.Emulator.Core
 {
@@ -55,12 +54,15 @@ namespace GB.Emulator.Core
             };
         }
 
-        private Dictionary<byte, Instruction> BuildInstructions()
+        private Instruction[] BuildInstructions()
         {
-            var table = new Dictionary<byte, Instruction>();
+            var table = new Instruction[256];
 
-            void Add(int opcode, string name, int length, Action<byte, byte> action, bool incrementPc = true) =>
-                table.Add((byte)opcode, new Instruction((byte)opcode, name, action, (ushort)length, incrementPc));
+            void Add(int opcode, string name, int length, Action<byte, byte> action, bool incrementPc = true)
+            {
+                if (table[opcode] != null) throw new InvalidOperationException($"Duplicate opcode 0x{opcode:X2}.");
+                table[opcode] = new Instruction((byte)opcode, name, action, (ushort)length, incrementPc);
+            }
 
             Add(0x00, "NOP", 1, (_, _) => { });
             Add(0x08, "LD (a16), SP", 3, (lo, hi) => Memory.Write16(Registers.SP, ByteOp.Concat(lo, hi)));
