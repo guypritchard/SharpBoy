@@ -5,15 +5,13 @@ namespace GB.Emulator.Core
     /// <summary>An immutable view of the video hardware at one instant.</summary>
     public sealed class VideoState
     {
-        private readonly byte[] vram = new byte[0x2000];
-        private readonly byte[] oam = new byte[0xA0];
-        private readonly byte[] registers = new byte[0x0C];
+        internal const int DataLength = 0x2000 + 0xA0 + 0x0C;
+        private readonly byte[] data;
 
         internal VideoState(MemoryMap memory)
         {
-            for (int i = 0; i < this.vram.Length; i++) this.vram[i] = memory.Peek((ushort)(0x8000 + i));
-            for (int i = 0; i < this.oam.Length; i++) this.oam[i] = memory.Peek((ushort)(0xFE00 + i));
-            for (int i = 0; i < this.registers.Length; i++) this.registers[i] = memory.Peek((ushort)(0xFF40 + i));
+            this.data = GC.AllocateUninitializedArray<byte>(DataLength);
+            memory.CopyVideoMemoryTo(this.data);
         }
 
         public VideoState(ReadOnlySpan<byte> memory)
@@ -21,21 +19,33 @@ namespace GB.Emulator.Core
             if (memory.Length < 0x10000)
                 throw new ArgumentException("A full memory snapshot is required.", nameof(memory));
 
-            memory.Slice(0x8000, this.vram.Length).CopyTo(this.vram);
-            memory.Slice(0xFE00, this.oam.Length).CopyTo(this.oam);
-            memory.Slice(0xFF40, this.registers.Length).CopyTo(this.registers);
+            this.data = GC.AllocateUninitializedArray<byte>(DataLength);
+            memory.Slice(0x8000, 0x2000).CopyTo(this.data);
+            memory.Slice(0xFE00, 0xA0).CopyTo(this.data.AsSpan(0x2000));
+            memory.Slice(0xFF40, 0x0C).CopyTo(this.data.AsSpan(0x20A0));
         }
 
-        public byte LcdControl => this.registers[0];
-        public byte ScrollY => this.registers[2];
-        public byte ScrollX => this.registers[3];
-        public byte BackgroundPalette => this.registers[7];
+        public byte LcdControl => this.data[0x20A0];
+        public byte ScrollY => this.data[0x20A2];
+        public byte ScrollX => this.data[0x20A3];
+        public byte BackgroundPalette => this.data[0x20A7];
+
+        internal VideoMemoryView AsView() => new(this.data);
+
+        public byte this[int address] => this.AsView()[address];
+    }
+
+    // A synchronous borrowed view. It cannot be retained on the heap or across await.
+    internal readonly ref struct VideoMemoryView
+    {
+        private readonly ReadOnlySpan<byte> data;
+        internal VideoMemoryView(ReadOnlySpan<byte> data) => this.data = data;
 
         public byte this[int address] => address switch
         {
-            >= 0x8000 and <= 0x9FFF => this.vram[address - 0x8000],
-            >= 0xFE00 and <= 0xFE9F => this.oam[address - 0xFE00],
-            >= 0xFF40 and <= 0xFF4B => this.registers[address - 0xFF40],
+            >= 0x8000 and <= 0x9FFF => this.data[address - 0x8000],
+            >= 0xFE00 and <= 0xFE9F => this.data[0x2000 + address - 0xFE00],
+            >= 0xFF40 and <= 0xFF4B => this.data[0x20A0 + address - 0xFF40],
             _ => throw new ArgumentOutOfRangeException(nameof(address), "Address is outside video hardware.")
         };
     }

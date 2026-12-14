@@ -186,9 +186,8 @@ public sealed class EmulationHost : IDisposable, IButtonInput
     internal void PublishCurrentFrame()
     {
         if (!this.options.CaptureFrames) return;
-        VideoState video = this.Machine.CaptureVideoState();
-        this.lastLcdControl = video.LcdControl;
-        var frame = new VideoFrame(video, this.frames, this.Machine.EmulatedCycles, this.Machine.IsStartupSequenceActive);
+        this.lastLcdControl = this.Machine.Memory.Peek(0xFF40);
+        var frame = new VideoFrame(this.Machine, this.frames, this.Machine.EmulatedCycles, this.Machine.IsStartupSequenceActive);
         this.LatestFrame = frame;
         this.publishing = true;
         try { this.FrameReady?.Invoke(frame); }

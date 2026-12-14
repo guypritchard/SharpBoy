@@ -38,7 +38,7 @@ public sealed class EmulationInspection
     public VideoFrame CaptureFrame()
     {
         this.host.EnsureUsable();
-        return new(this.host.Machine.CaptureVideoState(), this.host.Statistics.Frames,
+        return new(this.host.Machine, this.host.Statistics.Frames,
             this.host.Machine.EmulatedCycles, this.host.Machine.IsStartupSequenceActive);
     }
 
